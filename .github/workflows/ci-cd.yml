@@ -1,0 +1,65 @@
+name: CI-CD Dotnet Angular
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parcial2-dotnet
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test
+    runs-on: [self-hosted, Linux, X64, parcial2-dotnet]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      - name: Compile backend
+        run: |
+          docker build --target build ./webapi
+
+  build:
+    name: Build
+    needs: test
+    runs-on: [self-hosted, Linux, X64, parcial2-dotnet]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Docker images
+        run: docker compose build
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: [self-hosted, Linux, X64, parcial2-dotnet]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy services
+        run: docker compose up -d --no-build
+
+      - name: Verify backend and database
+        run: |
+          curl --fail --retry 30 --retry-delay 3 --retry-all-errors http://localhost:8182/api/customers
+
+      - name: Verify frontend
+        run: |
+          curl --fail --retry 15 --retry-delay 3 --retry-all-errors http://localhost:4202
+
+      - name: Show containers
+        run: docker compose ps
